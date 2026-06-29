@@ -1,0 +1,312 @@
+<?php
+session_start();
+include "config.php";
+
+/* =========================
+   GET INBOX DATA (Backend Kekal)
+========================= */
+$inbox = $connect->query("
+    SELECT i.*, u.name, u.username
+    FROM inbox i
+    JOIN user u ON u.user_id = i.user_id
+    ORDER BY i.inbox_id DESC
+");
+?>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EasyPark Admin | Communications Inbox</title>
+    
+    <!-- Icons Library -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        :root {
+            --primary-blue: #00BFFF;
+            --dark-bg: #001a21;
+            --glass: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --unread: #ff4757;
+            --read: #2ecc71;
+            --accent: #f1c40f;
+        }
+
+        * {
+            margin: 0; padding: 0; box-sizing: border-box;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+
+        body {
+            min-height: 100vh;
+            background: radial-gradient(circle at top right, #004d61, #001a21);
+            background-attachment: fixed;
+            color: white;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- NAVBAR --- */
+        .navbar {
+            background: rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            padding: 15px 6%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--glass-border);
+            position: sticky; top: 0; z-index: 1001;
+        }
+
+        .nav-brand { 
+            font-weight: 900; 
+            font-size: 1.3rem; 
+            color: var(--primary-blue);
+            letter-spacing: 1px;
+        }
+
+        .back-btn {
+            text-decoration: none; color: white; font-weight: 700;
+            background: var(--glass); padding: 10px 22px; 
+            border-radius: 12px; border: 1px solid var(--glass-border);
+            transition: 0.3s; font-size: 0.85rem;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .back-btn:hover { background: white; color: var(--dark-bg); transform: translateX(-5px); }
+
+        /* --- MAIN CONTAINER --- */
+        .container {
+            flex: 1;
+            padding: 40px 6%;
+            display: flex;
+            justify-content: center;
+        }
+
+        .main-wrapper {
+            width: 100%;
+            max-width: 1200px;
+            animation: fadeIn 0.8s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* --- HEADER SECTION --- */
+        .header-section {
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h2.title {
+            font-weight: 800; font-size: 2rem;
+            display: flex; align-items: center; gap: 15px;
+        }
+
+        h2.title i { color: var(--accent); }
+
+        /* --- TABLE CARD --- */
+        .table-card {
+            background: var(--glass);
+            backdrop-filter: blur(25px);
+            border-radius: 24px;
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 25px 50px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        .table-responsive { width: 100%; overflow-x: auto; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            color: white;
+            min-width: 900px;
+        }
+
+        th {
+            background: rgba(255, 255, 255, 0.05);
+            text-align: left;
+            padding: 20px;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: var(--primary-blue);
+            border-bottom: 1px solid var(--glass-border);
+        }
+
+        td {
+            padding: 20px;
+            font-size: 0.95rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            vertical-align: middle;
+            transition: 0.2s;
+        }
+
+        tr:hover td { background: rgba(255, 255, 255, 0.03); }
+
+        /* --- CONTENT STYLING --- */
+        .user-cell { display: flex; align-items: center; gap: 12px; }
+        .avatar-circle {
+            width: 40px; height: 40px; border-radius: 50%;
+            background: var(--primary-blue);
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 900; color: var(--dark-bg);
+        }
+
+        .user-data b { display: block; font-size: 1rem; color: #fff; }
+        .user-data small { opacity: 0.5; font-family: monospace; }
+
+        .subject-cell { font-weight: 700; color: #fff; }
+        .msg-preview { 
+            opacity: 0.7; 
+            font-size: 0.85rem; 
+            line-height: 1.4;
+            max-width: 300px;
+        }
+
+        /* --- BADGE & BUTTONS --- */
+        .badge {
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-weight: 800;
+            font-size: 0.7rem;
+            letter-spacing: 1px;
+            display: inline-flex;
+            align-items: center; gap: 6px;
+        }
+        .unread { background: rgba(255, 71, 87, 0.2); color: var(--unread); border: 1px solid var(--unread); }
+        .read { background: rgba(46, 204, 113, 0.2); color: var(--read); border: 1px solid var(--read); }
+
+        .btn-mark {
+            background: white; color: var(--dark-bg);
+            padding: 10px 18px; border: none; border-radius: 10px;
+            cursor: pointer; font-weight: 700; font-size: 0.8rem;
+            transition: 0.3s; display: flex; align-items: center; gap: 8px;
+        }
+        .btn-mark:hover {
+            background: var(--primary-blue); color: white;
+            transform: translateY(-3px); box-shadow: 0 10px 20px rgba(0, 191, 255, 0.3);
+        }
+        .btn-mark:disabled { opacity: 0.3; cursor: not-allowed; transform: none; }
+
+        /* --- SCROLLBAR --- */
+        .table-responsive::-webkit-scrollbar { height: 8px; }
+        .table-responsive::-webkit-scrollbar-track { background: transparent; }
+        .table-responsive::-webkit-scrollbar-thumb { background: var(--glass-border); border-radius: 10px; }
+
+        @media (max-width: 768px) {
+            .header-section { flex-direction: column; align-items: flex-start; gap: 15px; }
+        }
+    </style>
+</head>
+
+<body>
+
+<nav class="navbar">
+    <div class="nav-brand"><i class="fas fa-parking"></i> PARKEASE ADMIN</div>
+    <a href="admin_home.php" class="back-btn"><i class="fas fa-chevron-left"></i> Dashboard</a>
+</nav>
+
+<div class="container">
+    <div class="main-wrapper">
+        
+        <div class="header-section">
+            <h2 class="title"><i class="fas fa-inbox"></i> System Inbox</h2>
+            <div style="font-size: 0.9rem; opacity: 0.6;">
+                <i class="fas fa-clock"></i> Last updated: <?= date("h:i A") ?>
+            </div>
+        </div>
+
+        <div class="table-card">
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Sender</th>
+                            <th>Topic</th>
+                            <th>Message Content</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if($inbox->num_rows > 0): ?>
+                            <?php while($row = $inbox->fetch_assoc()): 
+                                $isUnread = ($row['status'] == 'UNREAD');
+                            ?>
+                            <tr>
+                                <td>
+                                    <div class="user-cell">
+                                        <div class="avatar-circle">
+                                            <?= strtoupper(substr($row['name'], 0, 1)) ?>
+                                        </div>
+                                        <div class="user-data">
+                                            <b><?= htmlspecialchars($row['name']) ?></b>
+                                            <small>@<?= htmlspecialchars($row['username']) ?></small>
+                                        </div>
+                                    </div>
+                                </td>
+
+                                <td class="subject-cell">
+                                    <?= htmlspecialchars($row['subject']) ?>
+                                </td>
+
+                                <td>
+                                    <div class="msg-preview">
+                                        <i class="fas fa-quote-left" style="font-size: 0.6rem; opacity: 0.4;"></i>
+                                        <?= htmlspecialchars(substr($row['message'], 0, 60)) ?>...
+                                    </div>
+                                </td>
+
+                                <td>
+                                    <span class="badge <?= $isUnread ? 'unread' : 'read' ?>">
+                                        <i class="fas <?= $isUnread ? 'fa-envelope' : 'fa-envelope-open' ?>"></i>
+                                        <?= $row['status'] ?>
+                                    </span>
+                                </td>
+
+                                <td>
+                                    <?php if($isUnread): ?>
+                                        <form method="POST" action="mark_inbox.php">
+                                            <input type="hidden" name="inbox_id" value="<?= $row['inbox_id'] ?>">
+                                            <button class="btn-mark">
+                                                <i class="fas fa-check"></i> Mark Read
+                                            </button>
+                                        </form>
+                                    <?php else: ?>
+                                        <button class="btn-mark" disabled>
+                                            <i class="fas fa-check-double"></i> Checked
+                                        </button>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                            <?php endwhile; ?>
+                        <?php else: ?>
+                            <tr>
+                                <td colspan="5" style="text-align: center; padding: 60px; opacity: 0.5;">
+                                    <i class="fas fa-comment-slash fa-3x" style="margin-bottom: 15px; display: block;"></i>
+                                    Inbox is empty. No user messages found.
+                                </td>
+                            </tr>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <p style="text-align: center; color: white; opacity: 0.4; font-size: 0.75rem; margin-top: 30px; letter-spacing: 1px;">
+            <i class="fas fa-shield-halved"></i> SECURE COMMUNICATION PORTAL &bull; <?= date("Y") ?>
+        </p>
+
+    </div>
+</div>
+
+</body>
+</html>

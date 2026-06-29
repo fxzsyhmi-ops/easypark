@@ -1,0 +1,115 @@
+<?php
+include "config.php";
+header('Content-Type: application/json');
+
+$unique_id = $_POST['user_id'] ?? null;
+
+if (!$unique_id) {
+    echo json_encode([
+        "status" => "error",
+        "msg" => "No QR data received"
+    ]);
+    exit();
+}
+
+$now = date("Y-m-d H:i:s");
+
+
+// 🔥 1. GET USER DATA (INCLUDE VEHICLE)
+$sqlUser = "SELECT user_id, name, vehicle_plate, vehicle_model 
+            FROM user 
+            WHERE unique_id = ?";
+$stmtUser = $connect->prepare($sqlUser);
+$stmtUser->bind_param("s", $unique_id);
+$stmtUser->execute();
+$resultUser = $stmtUser->get_result();
+
+if ($resultUser->num_rows == 0) {
+    echo json_encode([
+        "status" => "error",
+        "msg" => "User not found"
+    ]);
+    exit();
+}
+
+$user = $resultUser->fetch_assoc();
+
+$user_id = $user['user_id'];
+$name = $user['name'];
+$vehicle_plate = $user['vehicle_plate'];
+$vehicle_model = $user['vehicle_model'];
+
+
+// 🔥 2. GET LAST PARKING RECORD
+$sql = "SELECT check_in, check_out, status 
+        FROM parking 
+        WHERE user_id = ? 
+        ORDER BY parking_id DESC 
+        LIMIT 1";
+
+$stmt = $connect->prepare($sql);
+$stmt->bind_param("i", $user_id);
+$stmt->execute();
+$result = $stmt->get_result();
+
+$check_in = "-";
+$check_out = "-";
+$db_status = "OUT";
+
+
+// 🔥 3. CHECK-IN / OUT LOGIC
+if ($result->num_rows == 0) {
+
+    // CHECK IN FIRST TIME
+    $insert = $connect->prepare("INSERT INTO parking (user_id, check_in, status) VALUES (?, ?, 'IN')");
+    $insert->bind_param("is", $user_id, $now);
+    $insert->execute();
+
+    $action = "CHECK-IN";
+    $db_status = "IN";
+    $check_in = $now;
+
+} else {
+
+    $row = $result->fetch_assoc();
+
+    if ($row['status'] == 'IN') {
+
+        // CHECK OUT
+        $update = $connect->prepare("UPDATE parking SET check_out = ?, status = 'OUT' WHERE user_id = ? AND check_out IS NULL");
+        $update->bind_param("si", $now, $user_id);
+        $update->execute();
+
+        $action = "CHECK-OUT";
+        $db_status = "OUT";
+
+        $check_in = $row['check_in'];
+        $check_out = $now;
+
+    } else {
+
+        // CHECK IN AGAIN
+        $insert = $connect->prepare("INSERT INTO parking (user_id, check_in, status) VALUES (?, ?, 'IN')");
+        $insert->bind_param("is", $user_id, $now);
+        $insert->execute();
+
+        $action = "CHECK-IN";
+        $db_status = "IN";
+        $check_in = $now;
+    }
+}
+
+
+// 🔥 4. RETURN COMPLETE DATA
+echo json_encode([
+    "status" => "success",
+    "name" => $name,
+    "vehicle_plate" => $vehicle_plate,
+    "vehicle_model" => $vehicle_model,
+    "check_in" => $check_in,
+    "check_out" => $check_out,
+    "action" => $action,
+    "parking_status" => $db_status,
+    "time" => $now
+]);
+?>
